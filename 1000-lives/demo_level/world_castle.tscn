@@ -204,13 +204,12 @@ navigation_mesh = SubResource("NavigationMesh_8axki")
 [node name="Staging" parent="NavigationRegion3D" unique_id=1938958405 instance=ExtResource("7_p8o0k")]
 
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="NavigationRegion3D" unique_id=579094475]
-visible = false
 navigation_mesh = SubResource("NavigationMesh_8axki")
 
 [node name="Staging" parent="NavigationRegion3D/NavigationRegion3D" unique_id=603047535 instance=ExtResource("7_p8o0k")]
 
 [node name="PlayerCharacterBodySoulsBase" parent="." unique_id=2128974078 instance=ExtResource("1_70e33")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.820433, 0, 2.39099)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.746278, 0, -11.809347)
 
 [node name="BreadPickup" parent="." unique_id=2147400001 instance=ExtResource("16_bread")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0.07, 4.5)
@@ -313,7 +312,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.4471, 0, 30.6534)
 curve = SubResource("Curve3D_2c2rs")
 
 [node name="EnemyPatrolPoint" type="PathFollow3D" parent="Enemies/PatrolPath" unique_id=931426795]
-transform = Transform3D(0.9997315, 0, -0.022516362, 0, 1, 0, 0.022516362, 0, 0.9997315, -0.43294, 0, -0.97773)
+transform = Transform3D(0.9997313, 0, -0.022516359, 0, 1, 0, 0.022516359, 0, 0.9997313, -0.43294, 0, -0.97773)
 script = ExtResource("6_i73lt")
 
 [node name="PatrolArea2" type="Path3D" parent="Enemies" unique_id=173112507]

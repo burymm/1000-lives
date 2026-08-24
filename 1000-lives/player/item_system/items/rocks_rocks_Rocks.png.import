@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c1rb136txtmhx"
 path.s3tc="res://.godot/imported/rocks_rocks_Rocks.png-fd2c0faed34a147451ddafb62c3c9d33.s3tc.ctex"
+path.etc2="res://.godot/imported/rocks_rocks_Rocks.png-fd2c0faed34a147451ddafb62c3c9d33.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://player/item_system/items/rocks_rocks_Rocks.png"
-dest_files=["res://.godot/imported/rocks_rocks_Rocks.png-fd2c0faed34a147451ddafb62c3c9d33.s3tc.ctex"]
+dest_files=["res://.godot/imported/rocks_rocks_Rocks.png-fd2c0faed34a147451ddafb62c3c9d33.s3tc.ctex", "res://.godot/imported/rocks_rocks_Rocks.png-fd2c0faed34a147451ddafb62c3c9d33.etc2.ctex"]
 
 [params]
 

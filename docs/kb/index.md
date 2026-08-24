@@ -12,6 +12,7 @@
 | [item-inventory.md](item-inventory.md) | Предметы, инвентарь, экипировка, сундуки, drag&drop в UI |
 | [energy.md](energy.md) | Энергия игрока: масса, расход, пороги, отдых (R), еда, chest_editor |
 | [level.md](level.md) | Структура уровня (террейн GridMap, контент, окружение) и как его редактировать |
+| [level-gen.md](level-gen.md) | Генерация уровня кодом (task6): LevelLayout/LevelBuilder, тестовая сцена, headless-проверка |
 | [conventions.md](conventions.md) | Соглашения проекта (git, качество кода, именование) |
 
 ## Быстрый старт (30 секунд)
