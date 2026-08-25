@@ -134,6 +134,41 @@ static func _build_stair(cells: Dictionary, num_floors: int, stair_pos: int) -> 
 		var yb := level * CELL_HEIGHT
 		_build_stair_flight(cells, x0, z0, yb, f1_rev, f2_rev)
 		_remove_stair_slabs(cells, x0, z0, yb, f1_rev, f2_rev)
+	_build_external_stair_walls(cells, num_floors, stair_pos, x0, z0, f1_rev, f2_rev)
+
+
+static func _build_external_stair_walls(cells: Dictionary, num_floors: int,
+		stair_pos: int, x0: int, z0: int, f1_rev: bool, f2_rev: bool) -> void:
+	if stair_pos > 2:
+		return
+	var z_left := z0
+	var z_right := z0 + STAIR_WIDTH - 1
+	var flight_x0 := x0
+	var landing_x := x0 if f1_rev else (x0 + STAIR_FLIGHT_LEN - 1)
+	var landing_min_x := (landing_x - LANDING_WIDTH) if f1_rev else landing_x
+	var landing_max_x := landing_x if f1_rev else (landing_x + LANDING_WIDTH)
+	var min_x := mini(flight_x0, landing_min_x)
+	var max_x := maxi(flight_x0 + STAIR_FLIGHT_LEN - 1, landing_max_x)
+	var window_z := z_left + STAIR_WIDTH / 2
+	var wall_h := (num_floors + 1) * CELL_HEIGHT
+	# Ground floor for the full stairwell footprint
+	_fill_rect(cells["floor"], min_x, z_left, max_x, z_right, 0)
+	# Ground roof for the full stairwell footprint
+	_fill_rect(cells["floor"], min_x, z_left, max_x, z_right, wall_h - 1)
+	# Side wall with 1×1 window per floor
+	var side_x: int
+	if f1_rev:
+		side_x = min_x - 1
+	else:
+		side_x = max_x + 1
+	_wall_line_x(cells["wall"], side_x, z_left, z_right, 0, [], wall_h)
+	for level in range(num_floors):
+		#var window_y := level * CELL_HEIGHT + CELL_HEIGHT / 2
+		var window_y := (level + 1) * CELL_HEIGHT
+		_remove_cell(cells["wall"], Vector3i(side_x, window_y, window_z))
+	# Back and front walls
+	_wall_line_z(cells["wall"], min_x, max_x, z_left - 1, 0, [], wall_h)
+	_wall_line_z(cells["wall"], min_x, max_x, z_right + 1, 0, [], wall_h)
 
 
 static func _build_stair_flight(cells: Dictionary, x0: int, z0: int, y0: int,
