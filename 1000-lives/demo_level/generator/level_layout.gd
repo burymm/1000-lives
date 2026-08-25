@@ -23,6 +23,10 @@ const STAIR_WIDTH := 4
 const STAIR_FLIGHT_LEN := 2
 const LANDING_WIDTH := 4
 
+const QUARRY_SIZE := 30
+const QUARRY_DIST_MIN := 100
+const QUARRY_DIST_MAX := 150
+
 
 static func generate(seed_value: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
@@ -38,18 +42,22 @@ static func generate(seed_value: int) -> Dictionary:
 		"num_floors": num_floors,
 	}
 	var cells: Dictionary = layout["cells"]
-	_build_prison(layout, cells, rng, num_floors)
-	# One exit randomly chosen: left (EXIT1) or right (EXIT2)
+	# Exit first (quarry needs it)
 	var exit_side := rng.randi_range(0, 1)
 	if exit_side == 0:
 		layout["exit"] = Vector3i(PRISON_X0, surface_y, (CORRIDOR_Z0 + CORRIDOR_Z1) / 2)
 	else:
 		layout["exit"] = Vector3i(PRISON_X1, surface_y, (CORRIDOR_Z0 + CORRIDOR_Z1) / 2)
+	var prision_exit = _build_prison(layout, cells, rng, num_floors)
+	var quarry_rng := RandomNumberGenerator.new()
+	quarry_rng.seed = seed_value * 31 + 7
+	var quarry_dir := quarry_rng.randi_range(0, 3)
+	_build_quarry(cells, layout["exit"], num_floors, prision_exit, quarry_dir)
 	return layout
 
 
 static func _build_prison(layout: Dictionary, cells: Dictionary,
-		rng: RandomNumberGenerator, num_floors: int) -> void:
+		rng: RandomNumberGenerator, num_floors: int) -> Dictionary:
 	for level in num_floors:
 		var yb := level * CELL_HEIGHT
 		var num_rooms := rng.randi_range(2, 4)
@@ -91,7 +99,7 @@ static func _build_prison(layout: Dictionary, cells: Dictionary,
 			})
 	# One random stair corner, U-shaped through all floors
 	var stair_pos := rng.randi_range(1, 4)
-	_build_stair(cells, num_floors, stair_pos)
+	var output_data = _build_stair(cells, num_floors, stair_pos)
 	# Player starts in a random ground-floor room
 	var ground_rooms: Array = []
 	for room in layout["rooms"]:
@@ -99,12 +107,15 @@ static func _build_prison(layout: Dictionary, cells: Dictionary,
 			ground_rooms.append(room)
 	if ground_rooms.size() > 0:
 		var r: Dictionary = ground_rooms[rng.randi_range(0, ground_rooms.size() - 1)]
+		# todo return random init player
 		layout["player_start"] = Vector3i(r["entrance"].x, r["entrance"].y, r["entrance"].z)
+		#layout["player_start"] = Vector3i(3, 15, 13)
+	return output_data
 
 
 # ── Stair (U-shaped pod'yezd) ────────────────────────────────────────────────
 
-static func _build_stair(cells: Dictionary, num_floors: int, stair_pos: int) -> void:
+static func _build_stair(cells: Dictionary, num_floors: int, stair_pos: int) -> Dictionary:
 	var x0: int
 	var z0: int
 	var f1_rev: bool   # true = flight 1 rises toward -X
@@ -134,13 +145,11 @@ static func _build_stair(cells: Dictionary, num_floors: int, stair_pos: int) -> 
 		var yb := level * CELL_HEIGHT
 		_build_stair_flight(cells, x0, z0, yb, f1_rev, f2_rev)
 		_remove_stair_slabs(cells, x0, z0, yb, f1_rev, f2_rev)
-	_build_external_stair_walls(cells, num_floors, stair_pos, x0, z0, f1_rev, f2_rev)
+	return _build_external_stair_walls(cells, num_floors, stair_pos, x0, z0, f1_rev, f2_rev)
 
 
 static func _build_external_stair_walls(cells: Dictionary, num_floors: int,
-		stair_pos: int, x0: int, z0: int, f1_rev: bool, f2_rev: bool) -> void:
-	if stair_pos > 2:
-		return
+		stair_pos: int, x0: int, z0: int, f1_rev: bool, f2_rev: bool) -> Dictionary:
 	var z_left := z0
 	var z_right := z0 + STAIR_WIDTH - 1
 	var flight_x0 := x0
@@ -149,12 +158,18 @@ static func _build_external_stair_walls(cells: Dictionary, num_floors: int,
 	var landing_max_x := landing_x if f1_rev else (landing_x + LANDING_WIDTH)
 	var min_x := mini(flight_x0, landing_min_x)
 	var max_x := maxi(flight_x0 + STAIR_FLIGHT_LEN - 1, landing_max_x)
-	var window_z := z_left + STAIR_WIDTH / 2
 	var wall_h := (num_floors + 1) * CELL_HEIGHT
 	# Ground floor for the full stairwell footprint
 	_fill_rect(cells["floor"], min_x, z_left, max_x, z_right, 0)
 	# Ground roof for the full stairwell footprint
 	_fill_rect(cells["floor"], min_x, z_left, max_x, z_right, wall_h - 1)
+	var output_data: Dictionary = {
+		"min_x": min_x,
+		"z_left": z_left,
+		"max_x": max_x,
+		"z_right": z_right,
+		"y": wall_h - 1
+	}
 	# Side wall with 1×1 window per floor
 	var side_x: int
 	if f1_rev:
@@ -162,13 +177,11 @@ static func _build_external_stair_walls(cells: Dictionary, num_floors: int,
 	else:
 		side_x = max_x + 1
 	_wall_line_x(cells["wall"], side_x, z_left, z_right, 0, [], wall_h)
-	for level in range(num_floors):
-		#var window_y := level * CELL_HEIGHT + CELL_HEIGHT / 2
-		var window_y := (level + 1) * CELL_HEIGHT
-		_remove_cell(cells["wall"], Vector3i(side_x, window_y, window_z))
 	# Back and front walls
 	_wall_line_z(cells["wall"], min_x, max_x, z_left - 1, 0, [], wall_h)
 	_wall_line_z(cells["wall"], min_x, max_x, z_right + 1, 0, [], wall_h)
+
+	return output_data
 
 
 static func _build_stair_flight(cells: Dictionary, x0: int, z0: int, y0: int,
@@ -221,6 +234,49 @@ static func _remove_stair_slabs(cells: Dictionary, x0: int, z0: int,
 			y0 + 1, y0 + 2 * CELL_HEIGHT)
 
 
+# ── Quarry (open-pit with stepped walls) ─────────────────────────────────────
+
+static func _build_quarry(cells: Dictionary, exit: Vector3i, num_floors: int, prison_exit: Dictionary, quarry_dir: int) -> void:
+	var surface_y := num_floors * CELL_HEIGHT
+	var dist := QUARRY_DIST_MIN + (absi(exit.x) % (QUARRY_DIST_MAX - QUARRY_DIST_MIN))
+	# 0=right(+X), 1=left(-X), 2=up(+Z), 3=down(-Z)
+	var cx: int
+	var cz: int
+	match quarry_dir:
+		0: cx = exit.x + dist; cz = exit.z
+		1: cx = exit.x - dist; cz = exit.z
+		2: cx = exit.x; cz = exit.z + dist
+		3: cx = exit.x; cz = exit.z - dist
+	var half := QUARRY_SIZE / 2
+	var x0 := cx - half
+	var x1 := cx + half - 1
+	var z0 := cz - half
+	var z1 := cz + half - 1
+	var prison_exit_y : int = prison_exit.get("y") - 4
+	# Pit floor
+	_fill_rect(cells["floor"], x0, z0, x1, z1, prison_exit_y)
+	# Path from exit to quarry edge
+	match quarry_dir:
+		0: _fill_rect(cells["floor"], exit.x, z0, x0 - 1, z1, prison_exit_y)
+		1: _fill_rect(cells["floor"], x1 + 1, z0, exit.x, z1, prison_exit_y)
+		2: _fill_rect(cells["floor"], x0, exit.z, x1, z0 - 1, prison_exit_y)
+		3: _fill_rect(cells["floor"], x0, z1 + 1, x1, exit.z, prison_exit_y)
+	# Stepped walls
+	var depth := surface_y
+	for step in range(1, depth + 1):
+		var y := step + prison_exit_y - 4
+		var sx0 := x0 + step
+		var sx1 := x1 - step
+		var sz0 := z0 + step
+		var sz1 := z1 - step
+		_fill_rect(cells["floor"], sx0, sz0, sx1, sz1, y)
+		_wall_line_x(cells["wall"], sx0, sz0, sz1, y)
+		_wall_line_x(cells["wall"], sx1, sz0, sz1, y)
+		_wall_line_z(cells["wall"], sx0, sx1, sz0, y)
+		_wall_line_z(cells["wall"], sx0, sx1, sz1, y)
+	for x in range(prison_exit.get("min_x"), prison_exit.get("max_x")):
+		for z in range(prison_exit.get("z_left"), prison_exit.get("z_right") + 1):
+			_remove_cell(cells["floor"], Vector3i(x, prison_exit_y, z))
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 static func _remove_slabs(cells: Dictionary, x0: int, len: int, z0: int,

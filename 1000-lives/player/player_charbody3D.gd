@@ -98,7 +98,7 @@ signal item_used
 
 # Jump and Gravity
 var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
-@export var jump_velocity = 4.5
+@export var jump_velocity = 4.9
 @onready var last_altitude = global_position
 @export var hard_landing_height :float = 4 # how far they can fall before 'hard landing'
 signal landed_fall(hard_or_soft:String)
