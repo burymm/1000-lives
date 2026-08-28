@@ -26,6 +26,16 @@ const LANDING_WIDTH := 4
 const QUARRY_SIZE := 30
 const QUARRY_DIST_MIN := 100
 const QUARRY_DIST_MAX := 150
+const TERRAIN_MARGIN := 20
+# Tree scattering on the open terrain
+const TREE_AREA_PER_TREE := 70
+const TREE_COUNT_MIN := 30
+const TREE_COUNT_MAX := 600
+const TREE_PRISON_GAP := 4
+const TREE_QUARRY_GAP := 2
+# Boulder ring around the quarry rim
+const QUARRY_RIM_BAND := 2
+const BOULDER_KEEP := 0.35
 
 
 static func generate(seed_value: int) -> Dictionary:
@@ -35,11 +45,15 @@ static func generate(seed_value: int) -> Dictionary:
 	var surface_y := (num_floors - 1) * CELL_HEIGHT
 	var layout := {
 		"seed": seed_value,
-		"cells": {"floor": [], "wall": [], "ceiling": [], "pillar": [], "stair": [], "stair_rev": []},
+		"cells": {"floor": [], "wall": [], "ceiling": [], "pillar": [], "stair": [], "stair_rev": [], "stair_rotate": [], "rock": [], "earth": []},
 		"rooms": [],
 		"exit": Vector3i(),
 		"player_start": Vector3i(),
 		"num_floors": num_floors,
+		"ground_y": 0,
+		"quarry": {},
+		"trees": [],
+		"boulders": [],
 	}
 	var cells: Dictionary = layout["cells"]
 	# Exit first (quarry needs it)
@@ -52,7 +66,11 @@ static func generate(seed_value: int) -> Dictionary:
 	var quarry_rng := RandomNumberGenerator.new()
 	quarry_rng.seed = seed_value * 31 + 7
 	var quarry_dir := quarry_rng.randi_range(0, 3)
-	_build_quarry(cells, layout["exit"], num_floors, prision_exit, quarry_dir)
+	var trees: Array = []
+	var boulders: Array = []
+	layout["ground_y"] = _build_quarry(cells, layout, layout["exit"], num_floors, prision_exit, quarry_dir, trees, boulders)
+	layout["trees"] = trees
+	layout["boulders"] = boulders
 	return layout
 
 
@@ -168,7 +186,9 @@ static func _build_external_stair_walls(cells: Dictionary, num_floors: int,
 		"z_left": z_left,
 		"max_x": max_x,
 		"z_right": z_right,
-		"y": wall_h - 1
+		"y": wall_h - 1,
+		"f1_rev": f1_rev,
+		"f2_rev": f2_rev
 	}
 	# Side wall with 1×1 window per floor
 	var side_x: int
@@ -176,7 +196,7 @@ static func _build_external_stair_walls(cells: Dictionary, num_floors: int,
 		side_x = min_x - 1
 	else:
 		side_x = max_x + 1
-	_wall_line_x(cells["wall"], side_x, z_left, z_right, 0, [], wall_h)
+	_wall_line_x(cells["wall"], side_x, z_left - 1, z_right + 1, 0, [], wall_h)
 	# Back and front walls
 	_wall_line_z(cells["wall"], min_x, max_x, z_left - 1, 0, [], wall_h)
 	_wall_line_z(cells["wall"], min_x, max_x, z_right + 1, 0, [], wall_h)
@@ -194,7 +214,10 @@ static func _build_stair_flight(cells: Dictionary, x0: int, z0: int, y0: int,
 		var x := (x0 + STAIR_FLIGHT_LEN - 1 - i) if f1_rev else (x0 + i)
 		var y := y0 + 1 + i
 		for z in range(z_left, z_mid):
-			cells["stair"].append(Vector3i(x, y, z))
+			if f1_rev:
+				cells["stair"].append(Vector3i(x, y, z))
+			else:
+				cells["stair_rotate"].append(Vector3i(x, y, z))
 	# Landing — same level as next floor's slab (y0 + CELL_HEIGHT).
 	# Extends OUTWARD from prison: left when f1_rev (left-side stairs), right otherwise.
 	var landing_x := x0 + 3 if f1_rev else (x0 + STAIR_FLIGHT_LEN - 1)
@@ -202,14 +225,22 @@ static func _build_stair_flight(cells: Dictionary, x0: int, z0: int, y0: int,
 	var landing_min_x := (landing_x - LANDING_WIDTH) if f1_rev else landing_x
 	var landing_max_x := landing_x if f1_rev else (landing_x + LANDING_WIDTH)
 	# пол между лестницами
-	_fill_rect(cells["floor"], landing_min_x - 4, z_left, landing_max_x - 4, z_right, landing_y)
+	if f1_rev:
+		_fill_rect(cells["floor"], landing_min_x - 4, z_left, landing_max_x - 4, z_right, landing_y)
+	else:
+		_fill_rect(cells["floor"], landing_min_x + 1, z_left, landing_max_x + 1, z_right, landing_y)
 	# Flight 2 (z_mid .. z_right) — starts from landing edge, goes outward
 	var flight2_x0 := landing_max_x if f2_rev else landing_min_x
 	for i in STAIR_FLIGHT_LEN + 1:
-		var x := (flight2_x0 - i) if f2_rev else (flight2_x0 + i)
+		var x := (flight2_x0 - i) if f1_rev else (flight2_x0 - i) - 4
 		var y := landing_y + 1 + i
 		for z in range(z_mid, z_right + 1):
-			cells["stair_rev"].append(Vector3i(x, y, z))
+			if f1_rev:
+				cells["stair_rev"].append(Vector3i(x, y, z))
+			else:
+				cells["stair"].append(Vector3i(x, y, z))
+		
+			
 
 
 static func _remove_stair_slabs(cells: Dictionary, x0: int, z0: int,
@@ -236,7 +267,7 @@ static func _remove_stair_slabs(cells: Dictionary, x0: int, z0: int,
 
 # ── Quarry (open-pit with stepped walls) ─────────────────────────────────────
 
-static func _build_quarry(cells: Dictionary, exit: Vector3i, num_floors: int, prison_exit: Dictionary, quarry_dir: int) -> void:
+static func _build_quarry(cells: Dictionary, layout: Dictionary, exit: Vector3i, num_floors: int, prison_exit: Dictionary, quarry_dir: int, trees: Array, boulders: Array) -> int:
 	var surface_y := num_floors * CELL_HEIGHT
 	var dist := QUARRY_DIST_MIN + (absi(exit.x) % (QUARRY_DIST_MAX - QUARRY_DIST_MIN))
 	# 0=right(+X), 1=left(-X), 2=up(+Z), 3=down(-Z)
@@ -252,15 +283,19 @@ static func _build_quarry(cells: Dictionary, exit: Vector3i, num_floors: int, pr
 	var x1 := cx + half - 1
 	var z0 := cz - half
 	var z1 := cz + half - 1
-	var prison_exit_y : int = prison_exit.get("y") - 4
+	layout["quarry"] = {"x0": x0, "x1": x1, "z0": z0, "z1": z1}
+	var f1_rev = prison_exit.get("f1_rev")
+	var f2_rev = prison_exit.get("f2_rev")
+	var prison_exit_y : int = prison_exit.get("y") - 3
 	# Pit floor
-	_fill_rect(cells["floor"], x0, z0, x1, z1, prison_exit_y)
-	# Path from exit to quarry edge
-	match quarry_dir:
-		0: _fill_rect(cells["floor"], exit.x, z0, x0 - 1, z1, prison_exit_y)
-		1: _fill_rect(cells["floor"], x1 + 1, z0, exit.x, z1, prison_exit_y)
-		2: _fill_rect(cells["floor"], x0, exit.z, x1, z0 - 1, prison_exit_y)
-		3: _fill_rect(cells["floor"], x0, z1 + 1, x1, exit.z, prison_exit_y)
+	_fill_rect(cells["earth"], x0, z0, x1, z1, prison_exit_y)
+	# Big open terrain spreading in all directions around prison + quarry
+	# (replaces the old exit->quarry corridor road).
+	var region_x0 := mini(PRISON_X0, x0) - TERRAIN_MARGIN * 5
+	var region_x1 := maxi(PRISON_X1, x1) + TERRAIN_MARGIN * 5
+	var region_z0 := mini(PRISON_Z0, z0) - TERRAIN_MARGIN * 5
+	var region_z1 := maxi(PRISON_Z1, z1) + TERRAIN_MARGIN * 5
+	_fill_rect(cells["earth"], region_x0, region_z0, region_x1, region_z1, prison_exit_y)
 	# Stepped walls
 	var depth := surface_y
 	for step in range(1, depth + 1):
@@ -269,14 +304,95 @@ static func _build_quarry(cells: Dictionary, exit: Vector3i, num_floors: int, pr
 		var sx1 := x1 - step
 		var sz0 := z0 + step
 		var sz1 := z1 - step
-		_fill_rect(cells["floor"], sx0, sz0, sx1, sz1, y)
-		_wall_line_x(cells["wall"], sx0, sz0, sz1, y)
-		_wall_line_x(cells["wall"], sx1, sz0, sz1, y)
-		_wall_line_z(cells["wall"], sx0, sx1, sz0, y)
-		_wall_line_z(cells["wall"], sx0, sx1, sz1, y)
-	for x in range(prison_exit.get("min_x"), prison_exit.get("max_x")):
-		for z in range(prison_exit.get("z_left"), prison_exit.get("z_right") + 1):
-			_remove_cell(cells["floor"], Vector3i(x, prison_exit_y, z))
+		_fill_rect(cells["earth"], sx0, sz0, sx1, sz1, y)
+		_wall_line_x(cells["rock"], sx0, sz0, sz1, y)
+		_wall_line_x(cells["rock"], sx1, sz0, sz1, y)
+		_wall_line_z(cells["rock"], sx0, sx1, sz0, y)
+		_wall_line_z(cells["rock"], sx0, sx1, sz1, y)
+	for x in range(prison_exit.get("min_x"), prison_exit.get("max_x") + 2):
+		for z in range(prison_exit.get("z_left") - 1, prison_exit.get("z_right") + 2):
+			_remove_cell(cells["earth"], Vector3i(x, prison_exit_y, z))
+	
+	#last stair exit
+	var x_exit = prison_exit.get("min_x") - 2
+	for z in range(prison_exit.get("z_left") + 2, prison_exit.get("z_right") + 1):
+		_remove_cell(cells["earth"], Vector3i(x_exit + 1, prison_exit_y, z))
+
+	#last stair remove space
+	for z in range(prison_exit.get("z_left") + 2, prison_exit.get("z_right") + 1):
+		if f1_rev:
+			cells["stair_rev"].append(Vector3i(x_exit, prison_exit_y, z))
+		else:
+			cells["stair"].append(Vector3i(x_exit, prison_exit_y, z))
+
+	# Scatter trees on the open terrain (avoiding prison, quarry pit and stairs)
+	_scatter_trees(trees, _tree_rng(exit, 0), region_x0, region_z0, region_x1, region_z1,
+			prison_exit_y, prison_rect(), quarry_rect(x0, z0, x1, z1),
+			Rect2i(prison_exit.get("min_x"), prison_exit.get("z_left"),
+					prison_exit.get("max_x") - prison_exit.get("min_x"),
+					prison_exit.get("z_right") - prison_exit.get("z_left") + 1))
+	_scatter_rim_boulders(boulders, _tree_rng(exit, 1), x0, x1, z0, z1, prison_exit_y)
+	return prison_exit_y
+
+
+# ── Trees ─────────────────────────────────────────────────────────────────────
+
+static func _scatter_rim_boulders(boulders: Array, rng: RandomNumberGenerator,
+		x0: int, x1: int, z0: int, z1: int, ground_y: int) -> void:
+	var occupied := {}
+	var try_add := func(px: int, pz: int) -> void:
+		var p := Vector2i(px, pz)
+		if occupied.has(p):
+			return
+		if rng.randf() > BOULDER_KEEP:
+			return
+		occupied[p] = true
+		boulders.append(Vector3i(px, ground_y, pz))
+	for band in range(1, QUARRY_RIM_BAND + 1):
+		for z in range(z0 - QUARRY_RIM_BAND, z1 + QUARRY_RIM_BAND + 1):
+			try_add.call(x0 - band, z)
+			try_add.call(x1 + band, z)
+		for x in range(x0 - QUARRY_RIM_BAND, x1 + QUARRY_RIM_BAND + 1):
+			try_add.call(x, z0 - band)
+			try_add.call(x, z1 + band)
+
+
+static func _tree_rng(anchor: Vector3i, salt: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = anchor.x * 100003 + anchor.z * 1009 + (anchor.y + 7) * 13 + salt
+	return rng
+
+
+static func prison_rect() -> Rect2i:
+	return Rect2i(PRISON_X0, PRISON_Z0, PRISON_X1 - PRISON_X0 + 1, PRISON_Z1 - PRISON_Z0 + 1)
+
+
+static func quarry_rect(px0: int, pz0: int, px1: int, pz1: int) -> Rect2i:
+	return Rect2i(px0, pz0, px1 - px0 + 1, pz1 - pz0 + 1)
+
+
+static func _scatter_trees(trees: Array, rng: RandomNumberGenerator,
+		region_x0: int, region_z0: int, region_x1: int, region_z1: int,
+		ground_y: int, prison_rect: Rect2i, quarry_rect: Rect2i,
+		stair_rect: Rect2i) -> void:
+	var area := (region_x1 - region_x0 + 1) * (region_z1 - region_z0 + 1)
+	var count := clampi(roundi(area / float(TREE_AREA_PER_TREE)), TREE_COUNT_MIN, TREE_COUNT_MAX)
+	# Keep trees away from buildings, the pit edge and the stair tower.
+	prison_rect = prison_rect.grow(TREE_PRISON_GAP)
+	quarry_rect = quarry_rect.grow(TREE_QUARRY_GAP)
+	stair_rect = stair_rect.grow(1)
+	var occupied := {}
+	for i in count:
+		for attempt in 40:
+			var x := rng.randi_range(region_x0, region_x1)
+			var z := rng.randi_range(region_z0, region_z1)
+			var p := Vector2i(x, z)
+			if prison_rect.has_point(p) or quarry_rect.has_point(p) \
+					or stair_rect.has_point(p) or occupied.has(p):
+				continue
+			occupied[p] = true
+			trees.append(Vector3i(x, ground_y, z))
+			break
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 static func _remove_slabs(cells: Dictionary, x0: int, len: int, z0: int,

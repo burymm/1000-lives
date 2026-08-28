@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://demo_level/assets/trees/trunk_mat.tres" id="1_m4ggr"]
+[ext_resource type="Material" path="res://demo_level/assets/trees/twig_mat.tres" id="2_vnskl"]
+
+[node name="Tree_09" type="Tree3D" unique_id=576657590]
+seed = -318418006
+trunk_branches_count = 3
+trunk_height = 8
+trunk_branch_length = 0.49078494
+trunk_max_radius = 0.16153218
+trunk_radius_falloff_rate = 0.6317682
+trunk_length = 3.0485294
+twig_scale = 0.5390295
+material_trunk = ExtResource("1_m4ggr")
+material_twig = ExtResource("2_vnskl")

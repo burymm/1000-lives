@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://demo_level/assets/trees/trunk_mat.tres" id="1_aixfd"]
+[ext_resource type="Material" path="res://demo_level/assets/trees/mat_leaf.tres" id="2_o0irj"]
+
+[node name="Tree_07" type="Tree3D" unique_id=2011950019]
+seed = -1787614174
+trunk_branches_count = 3
+trunk_height = 7
+trunk_branch_length = 0.42285722
+trunk_max_radius = 0.12644202
+trunk_radius_falloff_rate = 0.5582602
+trunk_length = 2.0042791
+twig_scale = 0.53670865
+material_trunk = ExtResource("1_aixfd")
+material_twig = ExtResource("2_o0irj")
