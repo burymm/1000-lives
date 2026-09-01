@@ -63,6 +63,7 @@ static func generate(seed_value: int) -> Dictionary:
 	else:
 		layout["exit"] = Vector3i(PRISON_X1, surface_y, (CORRIDOR_Z0 + CORRIDOR_Z1) / 2)
 	var prision_exit = _build_prison(layout, cells, rng, num_floors)
+	layout["landings"] = prision_exit.get("landings", [])
 	var quarry_rng := RandomNumberGenerator.new()
 	quarry_rng.seed = seed_value * 31 + 7
 	var quarry_dir := quarry_rng.randi_range(0, 3)
@@ -159,11 +160,14 @@ static func _build_stair(cells: Dictionary, num_floors: int, stair_pos: int) -> 
 			z0 = CORRIDOR_Z0
 			f1_rev = false
 			f2_rev = true
+	var landings: Array = []
 	for level in range(num_floors):
 		var yb := level * CELL_HEIGHT
-		_build_stair_flight(cells, x0, z0, yb, f1_rev, f2_rev)
+		landings.append(_build_stair_flight(cells, x0, z0, yb, f1_rev, f2_rev))
 		_remove_stair_slabs(cells, x0, z0, yb, f1_rev, f2_rev)
-	return _build_external_stair_walls(cells, num_floors, stair_pos, x0, z0, f1_rev, f2_rev)
+	var output_data := _build_external_stair_walls(cells, num_floors, stair_pos, x0, z0, f1_rev, f2_rev)
+	output_data["landings"] = landings
+	return output_data
 
 
 static func _build_external_stair_walls(cells: Dictionary, num_floors: int,
@@ -205,7 +209,7 @@ static func _build_external_stair_walls(cells: Dictionary, num_floors: int,
 
 
 static func _build_stair_flight(cells: Dictionary, x0: int, z0: int, y0: int,
-		f1_rev: bool, f2_rev: bool) -> void:
+		f1_rev: bool, f2_rev: bool) -> Dictionary:
 	var z_left := z0
 	var z_right := z0 + STAIR_WIDTH - 1
 	var z_mid := z0 + STAIR_WIDTH / 2
@@ -224,11 +228,10 @@ static func _build_stair_flight(cells: Dictionary, x0: int, z0: int, y0: int,
 	var landing_y := y0 + CELL_HEIGHT / 2
 	var landing_min_x := (landing_x - LANDING_WIDTH) if f1_rev else landing_x
 	var landing_max_x := landing_x if f1_rev else (landing_x + LANDING_WIDTH)
+	var landing_rect_min_x := landing_min_x - 4 if f1_rev else (landing_min_x + 1)
+	var landing_rect_max_x := landing_max_x - 4 if f1_rev else (landing_max_x + 1)
 	# пол между лестницами
-	if f1_rev:
-		_fill_rect(cells["floor"], landing_min_x - 4, z_left, landing_max_x - 4, z_right, landing_y)
-	else:
-		_fill_rect(cells["floor"], landing_min_x + 1, z_left, landing_max_x + 1, z_right, landing_y)
+	_fill_rect(cells["floor"], landing_rect_min_x, z_left, landing_rect_max_x, z_right, landing_y)
 	# Flight 2 (z_mid .. z_right) — starts from landing edge, goes outward
 	var flight2_x0 := landing_max_x if f2_rev else landing_min_x
 	for i in STAIR_FLIGHT_LEN + 1:
@@ -239,8 +242,10 @@ static func _build_stair_flight(cells: Dictionary, x0: int, z0: int, y0: int,
 				cells["stair_rev"].append(Vector3i(x, y, z))
 			else:
 				cells["stair"].append(Vector3i(x, y, z))
-		
-			
+	return {
+		"x0": landing_rect_min_x, "x1": landing_rect_max_x,
+		"z0": z_left, "z1": z_right, "y": landing_y,
+	}
 
 
 static func _remove_stair_slabs(cells: Dictionary, x0: int, z0: int,

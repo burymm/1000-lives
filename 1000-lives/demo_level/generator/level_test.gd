@@ -36,6 +36,7 @@ func _generate() -> void:
 	LevelBuilder.build(grid, layout)
 	_place_trees(layout)
 	_place_boulders(layout)
+	_place_torches(layout)
 	var lib := grid.mesh_library
 	grid.mesh_library = null
 	grid.mesh_library = lib
@@ -144,3 +145,60 @@ func _find_rock_mesh(inst: Node3D, variant: int) -> MeshInstance3D:
 		if child.name == "Rock_%d" % variant and child is MeshInstance3D:
 			return child as MeshInstance3D
 	return null
+
+
+## Torches on the south corridor wall (z = CORRIDOR_Z0-1) per floor,
+## plus one beside each stair landing (layout["landings"]).
+## Edit TORCH_X_PER_FLOOR / TORCH_HEIGHT_OFFSET below to tune positions.
+const TORCH_X_PER_FLOOR: Array[int] = [2, 14, 22]  # start, 3 middles, end (desired X)
+const TORCH_HEIGHT_OFFSET := 3         # torch Y above the floor slab
+const TORCH_X_OFFSET := 1.0              # push torch into the corridor off the wall
+
+
+func _place_torches(layout: Dictionary) -> void:
+	var torches_parent := get_node_or_null("Torches")
+	if torches_parent == null:
+		torches_parent = Node3D.new()
+		torches_parent.name = "Torches"
+		add_child(torches_parent)
+	else:
+		for child in torches_parent.get_children():
+			child.queue_free()
+	var torch_scene: PackedScene = load("res://demo_level/torch.tscn")
+	if torch_scene == null:
+		push_warning("torch.tscn not found")
+		return
+	var walls: Array = layout["cells"]["wall"]
+	var count := 0
+	# Corridor wall torches, per floor.
+	for level in range(layout["num_floors"]):
+		var yb := level * LevelLayout.CELL_HEIGHT
+		for want_x in TORCH_X_PER_FLOOR:
+			var x: int = _nearest_corridor_wall_x(walls, yb, want_x)
+			if x < 0:
+				continue
+			var face_z: float = LevelLayout.CORRIDOR_Z0 + 0.1  # south wall inner face
+			var pos := Vector3(x, yb + TORCH_HEIGHT_OFFSET, face_z)
+			_spawn_torch(torch_scene, torches_parent, pos, false)
+			count += 1
+
+
+## Nearest X on the south corridor wall where a wall cell actually exists
+## (doorway openings are NOT in cells["wall"], so this never returns a door X).
+func _nearest_corridor_wall_x(walls: Array, yb: int, want: int) -> int:
+	for offset in range(LevelLayout.PRISON_X1 - LevelLayout.PRISON_X0 + 1):
+		for sign: int in [2, 0]:
+			var x: int = want + offset * sign / 2
+			if x < LevelLayout.PRISON_X0 or x > LevelLayout.PRISON_X1:
+				continue
+			if walls.has(Vector3i(x - 1, yb, LevelLayout.CORRIDOR_Z0 - 1)) and walls.has(Vector3i(x, yb, LevelLayout.CORRIDOR_Z0 - 1)):
+				return x
+	return -1
+
+
+func _spawn_torch(scene: PackedScene, parent: Node3D, pos: Vector3, flip: bool) -> void:
+	var torch: Node3D = scene.instantiate()
+	torch.position = pos
+	if flip:
+		torch.rotation_degrees = Vector3(0, 180, 0)
+	parent.add_child(torch)

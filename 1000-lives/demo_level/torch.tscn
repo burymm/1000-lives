@@ -146,6 +146,7 @@ light_energy = 0.505
 light_size = 0.5
 light_bake_mode = 1
 omni_range = 8.0
+shadow_enabled = true
 script = ExtResource("1_um72q")
 
 [node name="AnimatedSprite3D" type="AnimatedSprite3D" parent="."]
